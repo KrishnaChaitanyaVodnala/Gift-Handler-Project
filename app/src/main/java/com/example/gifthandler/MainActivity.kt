@@ -14,38 +14,81 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.example.gifthandler.ui.theme.GiftHandlerTheme
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.OutlinedTextField
 //import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            HomeScreen()
+            LoginScreen()
         }
     }
 }
 
 @Composable
-fun HomeScreen() {
-    var clickingVariable by remember { mutableStateOf(false) }
-    if(clickingVariable) {
+fun LoginScreen() {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isLoggedIn by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    if(isLoggedIn) {
         EventScreen()
     }else {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ){
-            Button(
-                onClick = { clickingVariable = true }
-            ) {
-                Text("Event")
+            Column {
+                Text("Login: ")
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("username") }
+                )
+
+                Text("Password: ")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("password") }
+                )
+
+                Button(
+                    enabled = !isLoading,
+                    onClick = {
+                        scope.launch {
+                            isLoading = true
+                            val ok = AtlasApi.checkLogin(username, password)
+                            isLoading = false
+                            if (ok) {
+                                isLoggedIn = true
+                                errorMessage = false
+                            } else {
+                                errorMessage = true
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isLoading) "Checking..." else "Login")
+                }
+                if(errorMessage) {
+                    Text("Invalid username or password")
+                }
             }
         }
     }
 }
+
 
 @Composable
 private fun EventScreen() {
@@ -61,6 +104,6 @@ private fun EventScreen() {
 @Composable
 fun GreetingPreview() {
     GiftHandlerTheme {
-        HomeScreen()
+        LoginScreen()
     }
 }
