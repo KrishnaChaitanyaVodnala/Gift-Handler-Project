@@ -9,20 +9,47 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.gifthandler.ui.theme.GiftHandlerTheme
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.sp
 
 // Represents which screen to show — replaces the old isLoggedIn boolean
+// Using Sealed class here to stay clear that When statement gets belongs to only this Sealed class only
 sealed class Screen {
-    object Login : Screen()
-    object Register : Screen()
-    data class EventList(val username: String) : Screen()
-    data class CreateEvent(val username: String) : Screen()
-    data class EventDetail(val eventId: String, val username: String) : Screen()
+    object Login: Screen()
+    object Register: Screen()
+    data class EventList(val username: String): Screen()
+    data class EventDetail(val eventId: String, val username: String): Screen()
+//  Note: EventDetail class only takes the username parameter, not the Composable EventDetail
+    data class CreateEvent(val username: String): Screen()
+}
+
+@Composable
+fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.sample_img),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        content()
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -30,32 +57,49 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            GiftHandlerTheme {
-                var screen by remember { mutableStateOf<Screen>(Screen.Login) }
+            Scaffold { innerPadding ->
+                AppBackground(modifier = Modifier.padding(innerPadding)) {
+                    var screen by remember { mutableStateOf<Screen>(Screen.Login) }
 
-                when (val s = screen) {
-                    is Screen.Login -> LoginScreen(
-                        onLogin    = { username -> screen = Screen.EventList(username) },
-                        onRegister = { screen = Screen.Register }
-                    )
-                    is Screen.Register -> RegisterScreen(
-                        onRegistered = { screen = Screen.Login },
-                        onBack       = { screen = Screen.Login }
-                    )
-                    is Screen.EventList -> EventListScreen(
-                        username      = s.username,
-                        onCreateEvent = { screen = Screen.CreateEvent(s.username) },
-                        onExplore     = { id -> screen = Screen.EventDetail(id, s.username) }
-                    )
-                    is Screen.CreateEvent -> CreateEventScreen(
-                        username  = s.username,
-                        onCreated = { screen = Screen.EventList(s.username) },
-                        onBack    = { screen = Screen.EventList(s.username) }
-                    )
-                    is Screen.EventDetail -> EventDetailScreen(
-                        eventId = s.eventId,
-                        onBack  = { screen = Screen.EventList(s.username) }
-                    )
+//                  On each iteration the updated screen will be assigned to new 'val s'
+                    when(val s = screen) {
+                        is Screen.Login -> {
+                            LoginScreen(
+                                onLogin = { username -> screen = Screen.EventList(username) },
+                                onRegister = { screen = Screen.Register }
+                            )
+                        }
+
+                        is Screen.Register -> {
+                            RegisterScreen(
+                                onRegistered = { screen = Screen.Login },
+                                onBack = { screen = Screen.Login }
+                            )
+                        }
+
+                        is Screen.EventList -> {
+                            EventListScreen(
+                                username = s.username,
+                                onCreateEvent = { screen = Screen.CreateEvent(s.username) },
+                                onExplore = { id -> screen = Screen.EventDetail( eventId = id, username = s.username ) }
+                            )
+                        }
+
+                        is Screen.CreateEvent -> {
+                            CreateEventScreen(
+                                username = s.username,
+                                onCreated = { screen = Screen.EventList(s.username) },
+                                onBack = { screen = Screen.EventList(s.username) }
+                            )
+                        }
+
+                        is Screen.EventDetail -> {
+                            EventDetailScreen(
+                                eventId = s.eventId,
+                                onBack = { screen = Screen.EventList( s.username ) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -66,40 +110,85 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun LoginScreen(onLogin: (String) -> Unit, onRegister: () -> Unit) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
+    var username by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var errorMessage by rememberSaveable { mutableStateOf(false) }
+    var isLoading by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Login")
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") })
-            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") })
-            Spacer(Modifier.height(8.dp))
-
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Color.LightGray, RoundedCornerShape(8.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "Login",
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                Text("Username: ", modifier = Modifier.padding(top = 4.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = {
+                        username = it
+                    }
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Row(
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                Text("Password: ", Modifier.padding(top = 4.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                    },
+                    visualTransformation = PasswordVisualTransformation()
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
             Button(
                 enabled = !isLoading,
                 onClick = {
                     scope.launch {
                         isLoading = true
-                        val loggedInAs = AtlasApi.login(username, password) // now returns String? (username)
+                        val LoggedInAs = AtlasApi.login(username, password)
                         isLoading = false
-                        if (loggedInAs != null) {
-                            onLogin(loggedInAs)
+                        if (LoggedInAs != null) {
+                            onLogin(LoggedInAs)
                         } else {
                             errorMessage = true
                         }
                     }
                 }
-            ) { Text(if (isLoading) "Checking..." else "Login") }
-
-            if (errorMessage) Text("Invalid username or password")
-
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onRegister) { Text("Don't have an account? Register") }
+            ) {
+                Text(if(isLoading)"Checking..." else "Login")
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            if(errorMessage) {
+                Text("Invalid Username or Password!", color = Color.Red)
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            Row {
+                Text("Haven't Registered? ")
+                Text(
+                    "Register Here",
+                    modifier = Modifier.clickable(
+                        onClick = onRegister
+                    ),
+                    color = Color.Blue
+                )
+            }
         }
     }
 }
@@ -118,12 +207,57 @@ fun RegisterScreen(onRegistered: () -> Unit, onBack: () -> Unit) {
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Register")
+            Text(
+                "Register",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = name,     onValueChange = { name = it },     label = { Text("Name") })
-            OutlinedTextField(value = phone,    onValueChange = { phone = it },    label = { Text("Phone") })
-            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") })
-            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") })
+            Row(modifier = Modifier.align(Alignment.End)) {
+                Text(
+                    "Name: ",
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") }
+                )
+            }
+            Row(modifier = Modifier.align(Alignment.End)) {
+                Text(
+                    "Phone: ",
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Phone") })
+            }
+            Row {
+                Text(
+                    "Username: ",
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") })
+            }
+            Row {
+                Text(
+                    "Password: ",
+                    fontSize = 20.sp,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") })
+            }
             Spacer(Modifier.height(8.dp))
 
             Button(
@@ -133,16 +267,24 @@ fun RegisterScreen(onRegistered: () -> Unit, onBack: () -> Unit) {
                         isLoading = true
                         val (success, msg) = AtlasApi.register(username, password, name, phone)
                         isLoading = false
+                        if(success) onRegistered()
                         message = msg
-                        if (success) onRegistered() // goes to Login so they log in with new account
                     }
                 }
-            ) { Text(if (isLoading) "Registering..." else "Register") }
-
-            if (message.isNotEmpty()) Text(message)
-
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onBack) { Text("Already have an account? Login") }
+            ) {
+                Text(if(isLoading) "Registering.." else "Register")
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            if(message.isNotEmpty()) Text(message)
+            Spacer(modifier = Modifier.height(5.dp))
+            Row {
+                Text("Already Registered? ")
+                Text(
+                    "Login Here",
+                    modifier = Modifier.clickable(onClick = onBack),
+                    color = Color.Blue
+                )
+            }
         }
     }
 }
@@ -151,12 +293,11 @@ fun RegisterScreen(onRegistered: () -> Unit, onBack: () -> Unit) {
 
 @Composable
 fun EventListScreen(username: String, onCreateEvent: () -> Unit, onExplore: (String) -> Unit) {
-    var events    by remember { mutableStateOf<List<EventItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var list by rememberSaveable { mutableStateOf<List<EventItem>>(emptyList()) }
+    var isLoading by rememberSaveable { mutableStateOf(true) }
 
-    // Fetch events once when the screen opens
     LaunchedEffect(username) {
-        events = AtlasApi.getEvents(username)
+        list = AtlasApi.getEvents(username)
         isLoading = false
     }
 
@@ -164,38 +305,41 @@ fun EventListScreen(username: String, onCreateEvent: () -> Unit, onExplore: (Str
         when {
             isLoading -> CircularProgressIndicator()
 
-            events.isEmpty() -> {
-                // New user — no events yet
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Wanna create an event?")
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = onCreateEvent) { Text("Create Event") }
+            list.isEmpty() -> {
+                Column {
+                    Text("Wanna create an Event?")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ElevatedButton( onClick = onCreateEvent ) { Text("Create Event") }
                 }
             }
 
             else -> {
-                // User has events — show list
-                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                Column (
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp)
+                ) {
                     Text("Events:", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+
 
                     LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                        items(events) { event ->
+                        items(list) { event ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(event.name)
-                                Button(onClick = { onExplore(event.id) }) { Text("Explore") }
+                                ElevatedButton( onClick = { onExplore(event.id) } ) { Text("Explore") }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onCreateEvent, modifier = Modifier.fillMaxWidth()) {
-                        Text("Create New Event")
-                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ElevatedButton( onClick = onCreateEvent, modifier = Modifier.fillMaxWidth()) { Text("Create Event") }
                 }
             }
         }
@@ -206,36 +350,54 @@ fun EventListScreen(username: String, onCreateEvent: () -> Unit, onExplore: (Str
 
 @Composable
 fun CreateEventScreen(username: String, onCreated: () -> Unit, onBack: () -> Unit) {
-    var name     by remember { mutableStateOf("") }
-    var note     by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var isLoading by rememberSaveable { mutableStateOf(false) }
+    var errorMessage by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Create Event")
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Event Name") })
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Enter notes") })
-            Spacer(Modifier.height(8.dp))
+    Box( modifier = Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+        Column ( horizontalAlignment = Alignment.CenterHorizontally ) {
 
-            Button(
-                enabled = !isLoading,
+            Text("Create Event", fontSize = 25.sp ,fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField (
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Event Name") }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Enter Note") }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ElevatedButton(
                 onClick = {
                     scope.launch {
                         isLoading = true
                         val ok = AtlasApi.createEvent(username, name, note)
                         isLoading = false
-                        if (ok) onCreated() else errorMessage = "Failed to create event"
+
+                        if(ok) onCreated()
+                        else errorMessage = "Failed to create event"
                     }
                 }
-            ) { Text(if (isLoading) "Creating..." else "Create") }
+            ) {
+                if(errorMessage.isNotEmpty()) Text(errorMessage, color = Color.Red)
+                Spacer(modifier = Modifier.height(8.dp))
 
-            if (errorMessage.isNotEmpty()) Text(errorMessage)
-
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onBack) { Text("Back") }
+                Text(
+                    if(isLoading) "Creating.." else "Create"
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(
+                onClick = onBack
+            ) {
+                Text("Back")
+            }
         }
     }
 }
@@ -244,32 +406,37 @@ fun CreateEventScreen(username: String, onCreated: () -> Unit, onBack: () -> Uni
 
 @Composable
 fun EventDetailScreen(eventId: String, onBack: () -> Unit) {
-    var detail    by remember { mutableStateOf<EventDetail?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
+    var eventDetail by rememberSaveable { mutableStateOf<EventDetail?>(null) }
+    var isLoading by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(eventId) {
-        detail = AtlasApi.getEvent(eventId)
-        isLoading = false
+        eventDetail = AtlasApi.getEvent(eventId)
+        isLoading  = false
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when {
-            isLoading -> CircularProgressIndicator()
+    Box (
+        modifier = Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            when {
+                isLoading -> CircularProgressIndicator()
 
-            detail != null -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(detail!!.name, style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text(detail!!.note)
-                    Spacer(Modifier.height(16.dp))
-                    TextButton(onClick = onBack) { Text("Back") }
+                (eventDetail != null) -> {
+                    Text(text = eventDetail!!.name, style = MaterialTheme.typography.headlineSmall)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(eventDetail!!.note)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TextButton( onClick = onBack ) {
+                        Text("Back")
+                    }
                 }
-            }
 
-            else -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Event not found")
-                    TextButton(onClick = onBack) { Text("Back") }
+                else -> {
+                    Text("Event not Found!")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TextButton( onClick = onBack ) {
+                        Text("Back")
+                    }
                 }
             }
         }
@@ -278,7 +445,7 @@ fun EventDetailScreen(eventId: String, onBack: () -> Unit) {
 
 @Preview(showBackground = true)
 @Composable
-fun GreetingPreview() {
+fun GiftHandlerPreview() {
     GiftHandlerTheme {
         LoginScreen(onLogin = {}, onRegister = {})
     }
